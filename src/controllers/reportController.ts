@@ -65,8 +65,25 @@ export const getDashboardStats = async (req: Request, res: Response) => {
 export const getEmployeeReport = async (req: Request, res: Response) => {
   const { userId } = req.params;
   const { start, end } = req.query;
+  const caller = (req as any).user;
 
   try {
+    const target = await prisma.user.findUnique({
+      where: { id: userId as string },
+      select: { id: true, supervisorId: true }
+    });
+
+    if (!target) {
+      return res.status(404).json({ error: 'Employee not found' });
+    }
+
+    const canView = ['SYSTEM_ADMINISTRATOR', 'HR_OFFICER', 'EXECUTIVE'].includes(caller.role)
+      || target.id === caller.id
+      || target.supervisorId === caller.id;
+    if (!canView) {
+      return res.status(403).json({ error: 'Access denied' });
+    }
+
     const attendance = await prisma.attendance.findMany({
       where: {
         userId: userId as string,

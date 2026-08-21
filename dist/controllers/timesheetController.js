@@ -2,6 +2,8 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.updateTimesheetStatus = exports.createTimesheet = exports.getTimesheets = void 0;
 const client_1 = require("@prisma/client");
+const zod_1 = require("zod");
+const validation_1 = require("../utils/validation");
 const prisma = new client_1.PrismaClient();
 const getTimesheets = async (req, res) => {
     const userId = req.user.id;
@@ -36,11 +38,21 @@ const getTimesheets = async (req, res) => {
 };
 exports.getTimesheets = getTimesheets;
 const createTimesheet = async (req, res) => {
-    const { periodStart, periodEnd, comments } = req.body;
+    const result = zod_1.z.object({
+        periodStart: zod_1.z.coerce.date(),
+        periodEnd: zod_1.z.coerce.date(),
+        comments: zod_1.z.string().optional()
+    }).refine(data => data.periodEnd >= data.periodStart, {
+        path: ['periodEnd'],
+        message: 'must be on or after periodStart'
+    }).safeParse(req.body);
+    if ((0, validation_1.sendValidationError)(result, res))
+        return;
+    const { periodStart, periodEnd, comments } = result.data;
     const userId = req.user.id;
     try {
-        const start = new Date(periodStart);
-        const end = new Date(periodEnd);
+        const start = periodStart;
+        const end = periodEnd;
         // 1. Fetch all relevant logs for the period
         const [attendance, fieldVisits] = await Promise.all([
             prisma.attendance.findMany({
@@ -126,13 +138,19 @@ const createTimesheet = async (req, res) => {
 exports.createTimesheet = createTimesheet;
 const updateTimesheetStatus = async (req, res) => {
     const { id } = req.params;
-    const { status, supervisorComment } = req.body;
+    const result = zod_1.z.object({
+        status: zod_1.z.enum(['draft', 'submitted', 'approved', 'rejected']),
+        supervisorComment: zod_1.z.string().optional()
+    }).safeParse(req.body);
+    if ((0, validation_1.sendValidationError)(result, res))
+        return;
+    const { status, supervisorComment } = result.data;
     try {
         const timesheet = await prisma.timesheet.update({
             where: { id: id },
             data: {
-                status: status,
-                supervisorComment: supervisorComment,
+                status,
+                supervisorComment,
                 updatedAt: new Date()
             }
         });

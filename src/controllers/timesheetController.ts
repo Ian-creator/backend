@@ -1,5 +1,7 @@
 import { Request, Response } from 'express';
 import { PrismaClient } from '@prisma/client';
+import { z } from 'zod';
+import { sendValidationError } from '../utils/validation';
 
 const prisma = new PrismaClient();
 
@@ -36,12 +38,21 @@ export const getTimesheets = async (req: Request, res: Response) => {
 };
 
 export const createTimesheet = async (req: Request, res: Response) => {
-  const { periodStart, periodEnd, comments } = req.body;
+  const result = z.object({
+    periodStart: z.coerce.date(),
+    periodEnd: z.coerce.date(),
+    comments: z.string().optional()
+  }).refine(data => data.periodEnd >= data.periodStart, {
+    path: ['periodEnd'],
+    message: 'must be on or after periodStart'
+  }).safeParse(req.body);
+  if (sendValidationError(result, res)) return;
+  const { periodStart, periodEnd, comments } = result.data;
   const userId = (req as any).user.id;
 
   try {
-    const start = new Date(periodStart);
-    const end = new Date(periodEnd);
+    const start = periodStart;
+    const end = periodEnd;
 
     // 1. Fetch all relevant logs for the period
     const [attendance, fieldVisits] = await Promise.all([
@@ -138,14 +149,19 @@ export const createTimesheet = async (req: Request, res: Response) => {
 
 export const updateTimesheetStatus = async (req: Request, res: Response) => {
   const { id } = req.params;
-  const { status, supervisorComment } = req.body;
+  const result = z.object({
+    status: z.enum(['draft', 'submitted', 'approved', 'rejected']),
+    supervisorComment: z.string().optional()
+  }).safeParse(req.body);
+  if (sendValidationError(result, res)) return;
+  const { status, supervisorComment } = result.data;
 
   try {
     const timesheet = await prisma.timesheet.update({
       where: { id: id as string },
       data: {
-        status: status as string,
-        supervisorComment: supervisorComment as string,
+        status,
+        supervisorComment,
         updatedAt: new Date()
       }
     });

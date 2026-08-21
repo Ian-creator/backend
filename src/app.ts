@@ -3,6 +3,8 @@ import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
 import dotenv from 'dotenv';
+import rateLimit from 'express-rate-limit';
+import { corsOrigin } from './config/env';
 
 dotenv.config();
 
@@ -24,13 +26,19 @@ const app = express();
 // Middleware
 app.use(helmet());
 const corsOptions = {
-  origin: process.env.CORS_ORIGIN || '*',
+  origin: corsOrigin,
   credentials: true,
 };
 app.use(cors(corsOptions));
 app.use(morgan('dev'));
 
-app.use(express.json());
+app.use(express.json({ limit: '1mb' }));
+app.use('/api', rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 300,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false
+}));
 
 // Routes
 app.use('/api/auth', authRoutes);

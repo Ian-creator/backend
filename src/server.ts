@@ -1,13 +1,14 @@
 import http from 'http';
 import { Server } from 'socket.io';
 import app from './app';
+import { CORS_ORIGINS } from './config/env';
 
 const PORT = process.env.PORT || 5000;
 const server = http.createServer(app);
 
 const io = new Server(server, {
   cors: {
-    origin: process.env.CORS_ORIGIN || '*',
+    origin: CORS_ORIGINS,
     methods: ['GET', 'POST'],
     credentials: true
   }

@@ -1,11 +1,24 @@
 import { Request, Response } from 'express';
 import { PrismaClient } from '@prisma/client';
+import { z } from 'zod';
+import { sendValidationError } from '../utils/validation';
 
 const prisma = new PrismaClient();
 
 export const createLeaveRequest = async (req: Request, res: Response) => {
     const userId = (req as any).user.id;
-    const { type, startDate, endDate, reason, supervisorId } = req.body;
+    const result = z.object({
+        type: z.enum(['ANNUAL', 'SICK', 'MATERNITY', 'PATERNITY', 'STUDY', 'UNPAID']),
+        startDate: z.coerce.date(),
+        endDate: z.coerce.date(),
+        reason: z.string().trim().optional(),
+        supervisorId: z.string().trim().min(1)
+    }).refine(data => data.endDate >= data.startDate, {
+        path: ['endDate'],
+        message: 'must be on or after startDate'
+    }).safeParse(req.body);
+    if (sendValidationError(result, res)) return;
+    const { type, startDate, endDate, reason, supervisorId } = result.data;
 
     try {
         const leaveRequest = await prisma.leaveRequest.create({
@@ -13,8 +26,8 @@ export const createLeaveRequest = async (req: Request, res: Response) => {
                 userId,
                 supervisorId,
                 type,
-                startDate: new Date(startDate),
-                endDate: new Date(endDate),
+                startDate,
+                endDate,
                 reason,
                 status: 'PENDING'
             },
@@ -29,7 +42,7 @@ export const createLeaveRequest = async (req: Request, res: Response) => {
             data: {
                 userId: supervisorId,
                 title: 'New Leave Request',
-                content: `${(req as any).user.username} has submitted a ${type} leave request from ${new Date(startDate).toLocaleDateString()} to ${new Date(endDate).toLocaleDateString()}.`,
+                content: `${(req as any).user.username} has submitted a ${type} leave request from ${startDate.toLocaleDateString()} to ${endDate.toLocaleDateString()}.`,
                 type: 'info'
             }
         });
@@ -41,7 +54,7 @@ export const createLeaveRequest = async (req: Request, res: Response) => {
                 action: 'CREATE_LEAVE_REQUEST',
                 targetTable: 'LeaveRequest',
                 targetId: leaveRequest.id,
-                details: `Applied for ${type} leave from ${startDate} to ${endDate}`
+                details: `Applied for ${type} leave from ${startDate.toISOString()} to ${endDate.toISOString()}`
             }
         });
 
@@ -97,13 +110,19 @@ export const getLeaveRequestsForManagement = async (req: Request, res: Response)
 
 export const updateLeaveStatus = async (req: Request, res: Response) => {
     const { id } = req.params;
-    const { status, supervisorComment } = req.body;
-    const userId = (req as any).user.id;
+    const result = z.object({
+        status: z.enum(['PENDING', 'APPROVED', 'REJECTED']),
+        supervisorComment: z.string().optional()
+    }).safeParse(req.body);
+    if (sendValidationError(result, res)) return;
+    const { status, supervisorComment } = result.data;
+    const caller = (req as any).user;
+    const userId = caller.id;
 
     try {
         const existingRequest = await prisma.leaveRequest.findUnique({
             where: { id: id as string },
-            include: { user: true }
+            include: { user: { select: { username: true } } }
 
         });
 
@@ -111,9 +130,15 @@ export const updateLeaveStatus = async (req: Request, res: Response) => {
             return res.status(404).json({ error: 'Leave request not found' });
         }
 
+        const isHrOrAdmin = caller.role === 'HR_OFFICER' || caller.role === 'SYSTEM_ADMINISTRATOR';
+        if ((!isHrOrAdmin && existingRequest.supervisorId !== userId)
+            || (!isHrOrAdmin && existingRequest.userId === userId)) {
+            return res.status(403).json({ error: 'Access denied' });
+        }
+
         const leaveRequest = await prisma.leaveRequest.update({
             where: { id: id as string },
-            data: { status: status as any }
+            data: { status }
 
         });
 
@@ -134,7 +159,7 @@ export const updateLeaveStatus = async (req: Request, res: Response) => {
                 action: 'UPDATE_LEAVE_STATUS',
                 targetTable: 'LeaveRequest',
                 targetId: id as string,
-                details: `Updated leave status to ${status as string} for user ${(existingRequest.user as any).username}`
+                details: `Updated leave status to ${status} for user ${existingRequest.user.username}`
 
             }
         });
