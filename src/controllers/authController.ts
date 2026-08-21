@@ -66,7 +66,6 @@ export const login = async (req: Request, res: Response) => {
       }
     });
   } catch (error) {
-    console.error('Login error:', error);
     handleControllerError(res, error, 'Server error');
   }
 };

@@ -155,7 +155,6 @@ export const getAttendanceHistory = async (req: AuthRequest, res: Response) => {
 
     res.json(combinedHistory.slice(0, 50));
   } catch (error) {
-    console.error('Fetch history error:', error);
     handleControllerError(res, error, 'Failed to fetch history');
   }
 };
@@ -179,7 +178,6 @@ export const getTeamAttendance = async (req: AuthRequest, res: Response) => {
     });
     res.json(teamHistory);
   } catch (error) {
-    console.error('Fetch team attendance error:', error);
     handleControllerError(res, error, 'Failed to fetch team attendance');
   }
 };

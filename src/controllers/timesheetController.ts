@@ -23,9 +23,7 @@ export const getTimesheets = async (req: AuthRequest, res: Response) => {
       where: query,
       include: {
         user: {
-          select: {
-            ...USER_FULL_NAME_JOB_TITLE_SELECT
-          }
+          select: USER_FULL_NAME_JOB_TITLE_SELECT
         }
       },
       orderBy: { createdAt: 'desc' }
@@ -130,7 +128,6 @@ export const createTimesheet = async (req: AuthRequest, res: Response) => {
 
     res.status(201).json(timesheet);
   } catch (error) {
-    console.error('Create timesheet error:', error);
     handleControllerError(res, error, 'Failed to create timesheet');
   }
 };

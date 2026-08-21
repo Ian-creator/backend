@@ -17,6 +17,7 @@ export const uploadWorkplan = async (req: AuthRequest, res: Response) => {
 
   try {
     console.log(`Processing upload: ${file.originalname}, user: ${req.user?.username}`);
+    const user = getAuthenticatedUser(req);
 
     if (!file.buffer) {
       throw new Error('File buffer is missing');
@@ -55,16 +56,16 @@ export const uploadWorkplan = async (req: AuthRequest, res: Response) => {
 
     const workplan = await prisma.workplan.create({
       data: {
-        userId: getAuthenticatedUser(req).id,
+        userId: user.id,
         fileName: file.originalname,
         fileUrl: 'placeholder-url',
         content: sheetData as any,
-        uploadedBy: getAuthenticatedUser(req).username
+        uploadedBy: user.username
       }
     });
 
     await createAuditLog({
-      userId: getAuthenticatedUser(req).id,
+      userId: user.id,
       action: 'UPLOAD_WORKPLAN',
       targetTable: 'Workplan',
       targetId: workplan.id,

@@ -46,7 +46,6 @@ export const createLeaveRequest = async (req: AuthRequest, res: Response) => {
 
         res.status(201).json(leaveRequest);
     } catch (error) {
-        console.error('Error creating leave request:', error);
         handleControllerError(res, error, 'Failed to create leave request');
     }
 };

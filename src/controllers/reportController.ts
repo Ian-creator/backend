@@ -59,7 +59,6 @@ export const getDashboardStats = async (req: AuthRequest, res: Response) => {
       }
     });
   } catch (error) {
-    console.error('Dashboard stats error:', error);
     handleControllerError(res, error, 'Failed to fetch dashboard stats');
   }
 };
@@ -148,7 +147,6 @@ export const getTeamStats = async (req: AuthRequest, res: Response) => {
       }
     });
   } catch (error) {
-    console.error('Fetch team stats error:', error);
     handleControllerError(res, error, 'Failed to fetch team stats');
   }
 };
@@ -164,7 +162,6 @@ export const getAuditLogs = async (req: Request, res: Response) => {
     });
     res.json(logs);
   } catch (error) {
-    console.error('Fetch audit logs error:', error);
     handleControllerError(res, error, 'Failed to fetch audit logs');
   }
 };
