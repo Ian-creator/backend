@@ -1,13 +1,15 @@
 import { Request, Response } from 'express';
-import { PrismaClient } from '@prisma/client';
 import { isWithinOffice } from '../utils/geofence';
 import { io } from '../server';
+import { prisma } from '../lib/prisma';
+import { createAuditLog } from '../lib/audit';
+import { AuthRequest, getAuthenticatedUser } from '../lib/auth';
+import { handleControllerError } from '../lib/errors';
+import { isOrgWideRole } from '../lib/roles';
 
-const prisma = new PrismaClient();
-
-export const signIn = async (req: Request, res: Response) => {
+export const signIn = async (req: AuthRequest, res: Response) => {
   const { lat, lon, method } = req.body;
-  const userId = (req as any).user.id;
+  const userId = getAuthenticatedUser(req).id;
 
   try {
     // Check geofence
@@ -30,14 +32,12 @@ export const signIn = async (req: Request, res: Response) => {
     io.emit('attendance_update', { userId, type: 'sign-in' });
 
     // Log the action
-    await prisma.auditLog.create({
-      data: {
-        userId,
-        action: 'SIGN_IN',
-        targetTable: 'Attendance',
-        targetId: attendance.id,
-        details: `Employee signed in via ${method || 'manual'}`
-      }
+    await createAuditLog({
+      userId,
+      action: 'SIGN_IN',
+      targetTable: 'Attendance',
+      targetId: attendance.id,
+      details: `Employee signed in via ${method || 'manual'}`
     });
 
     res.status(201).json({
@@ -46,13 +46,13 @@ export const signIn = async (req: Request, res: Response) => {
       message: withinOffice ? 'Signed in successfully within office geofence.' : 'Signed in, but location outside office geofence.'
     });
   } catch (error) {
-    res.status(500).json({ error: 'Failed to sign in' });
+    handleControllerError(res, error, 'Failed to sign in');
   }
 };
 
-export const logFieldVisit = async (req: Request, res: Response) => {
+export const logFieldVisit = async (req: AuthRequest, res: Response) => {
   const { lat, lon, details } = req.body;
-  const userId = (req as any).user.id;
+  const userId = getAuthenticatedUser(req).id;
 
   try {
     const fieldVisit = await prisma.fieldVisit.create({
@@ -65,25 +65,23 @@ export const logFieldVisit = async (req: Request, res: Response) => {
       }
     });
 
-    await prisma.auditLog.create({
-      data: {
-        userId,
-        action: 'FIELD_VISIT_START',
-        targetTable: 'FieldVisit',
-        targetId: fieldVisit.id,
-        details: `Started field visit: ${details}`
-      }
+    await createAuditLog({
+      userId,
+      action: 'FIELD_VISIT_START',
+      targetTable: 'FieldVisit',
+      targetId: fieldVisit.id,
+      details: `Started field visit: ${details}`
     });
 
     res.status(201).json(fieldVisit);
   } catch (error) {
-    res.status(500).json({ error: 'Failed to log field visit' });
+    handleControllerError(res, error, 'Failed to log field visit');
   }
 };
 
-export const returnFromField = async (req: Request, res: Response) => {
+export const returnFromField = async (req: AuthRequest, res: Response) => {
   const { lat, lon } = req.body;
-  const userId = (req as any).user.id;
+  const userId = getAuthenticatedUser(req).id;
 
   try {
     // 1. Close open field visit
@@ -110,24 +108,22 @@ export const returnFromField = async (req: Request, res: Response) => {
       }
     });
 
-    await prisma.auditLog.create({
-      data: {
-        userId,
-        action: 'FIELD_VISIT_RETURN',
-        targetTable: 'Attendance',
-        targetId: attendance.id,
-        details: `Returned from field visit`
-      }
+    await createAuditLog({
+      userId,
+      action: 'FIELD_VISIT_RETURN',
+      targetTable: 'Attendance',
+      targetId: attendance.id,
+      details: `Returned from field visit`
     });
 
     res.json({ attendance, message: 'Returned from field successfully.' });
   } catch (error) {
-    res.status(500).json({ error: 'Failed to record return' });
+    handleControllerError(res, error, 'Failed to record return');
   }
 };
 
-export const getAttendanceHistory = async (req: Request, res: Response) => {
-  const userId = (req as any).user.id;
+export const getAttendanceHistory = async (req: AuthRequest, res: Response) => {
+  const userId = getAuthenticatedUser(req).id;
   try {
     const [attendanceHistory, fieldVisits] = await Promise.all([
       prisma.attendance.findMany({
@@ -159,16 +155,14 @@ export const getAttendanceHistory = async (req: Request, res: Response) => {
 
     res.json(combinedHistory.slice(0, 50));
   } catch (error) {
-    console.error('Fetch history error:', error);
-    res.status(500).json({ error: 'Failed to fetch history' });
+    handleControllerError(res, error, 'Failed to fetch history');
   }
 };
-export const getTeamAttendance = async (req: Request, res: Response) => {
-  const supervisorId = (req as any).user.id;
-  const role = (req as any).user.role;
+export const getTeamAttendance = async (req: AuthRequest, res: Response) => {
+  const { id: supervisorId, role } = getAuthenticatedUser(req);
 
   try {
-    const whereClause = (role === 'SYSTEM_ADMINISTRATOR' || role === 'EXECUTIVE' || role === 'HR_OFFICER')
+    const whereClause = isOrgWideRole(role)
       ? {}
       : { user: { supervisorId } };
 
@@ -184,7 +178,6 @@ export const getTeamAttendance = async (req: Request, res: Response) => {
     });
     res.json(teamHistory);
   } catch (error) {
-    console.error('Fetch team attendance error:', error);
-    res.status(500).json({ error: 'Failed to fetch team attendance' });
+    handleControllerError(res, error, 'Failed to fetch team attendance');
   }
 };

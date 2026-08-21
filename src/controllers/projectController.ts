@@ -1,7 +1,9 @@
 import { Request, Response } from 'express';
-import { PrismaClient } from '@prisma/client';
-
-const prisma = new PrismaClient();
+import { prisma } from '../lib/prisma';
+import { createAuditLog } from '../lib/audit';
+import { createNotification } from '../lib/notification';
+import { AuthRequest, getAuthenticatedUser } from '../lib/auth';
+import { handleControllerError } from '../lib/errors';
 
 export const getProjects = async (req: Request, res: Response) => {
     try {
@@ -20,13 +22,13 @@ export const getProjects = async (req: Request, res: Response) => {
         });
         res.json(projects);
     } catch (error) {
-        res.status(500).json({ error: 'Failed to fetch projects' });
+        handleControllerError(res, error, 'Failed to fetch projects');
     }
 };
 
-export const createProject = async (req: Request, res: Response) => {
+export const createProject = async (req: AuthRequest, res: Response) => {
     const { name, description, startDate, endDate, status, departmentId } = req.body;
-    const adminId = (req as any).user.id;
+    const adminId = getAuthenticatedUser(req).id;
 
     try {
         const project = await prisma.project.create({
@@ -41,25 +43,23 @@ export const createProject = async (req: Request, res: Response) => {
         });
 
         // Audit log
-        await prisma.auditLog.create({
-            data: {
-                userId: adminId,
-                action: 'CREATE_PROJECT',
-                targetTable: 'Project',
-                targetId: project.id,
-                details: `Created project: ${name}`
-            }
+        await createAuditLog({
+            userId: adminId,
+            action: 'CREATE_PROJECT',
+            targetTable: 'Project',
+            targetId: project.id,
+            details: `Created project: ${name}`
         });
 
         res.status(201).json(project);
     } catch (error) {
-        res.status(500).json({ error: 'Failed to create project' });
+        handleControllerError(res, error, 'Failed to create project');
     }
 };
 
-export const assignStaff = async (req: Request, res: Response) => {
+export const assignStaff = async (req: AuthRequest, res: Response) => {
     const { projectId, userId, role } = req.body;
-    const adminId = (req as any).user.id;
+    const adminId = getAuthenticatedUser(req).id;
 
     try {
         const assignment = await prisma.projectAssignment.upsert({
@@ -72,35 +72,31 @@ export const assignStaff = async (req: Request, res: Response) => {
 
         // Notify user
         const project = await prisma.project.findUnique({ where: { id: projectId } });
-        await prisma.notification.create({
-            data: {
-                userId,
-                title: 'New Project Assignment',
-                content: `You have been assigned to the project: ${project?.name} as ${role || 'Member'}.`,
-                type: 'info'
-            }
+        await createNotification({
+            userId,
+            title: 'New Project Assignment',
+            content: `You have been assigned to the project: ${project?.name} as ${role || 'Member'}.`,
+            type: 'info'
         });
 
         // Audit log
-        await prisma.auditLog.create({
-            data: {
-                userId: adminId,
-                action: 'ASSIGN_PROJECT_STAFF',
-                targetTable: 'ProjectAssignment',
-                targetId: assignment.id,
-                details: `Assigned user ${userId} to project ${projectId}`
-            }
+        await createAuditLog({
+            userId: adminId,
+            action: 'ASSIGN_PROJECT_STAFF',
+            targetTable: 'ProjectAssignment',
+            targetId: assignment.id,
+            details: `Assigned user ${userId} to project ${projectId}`
         });
 
         res.json(assignment);
     } catch (error) {
-        res.status(500).json({ error: 'Failed to assign staff' });
+        handleControllerError(res, error, 'Failed to assign staff');
     }
 };
 
-export const removeStaff = async (req: Request, res: Response) => {
+export const removeStaff = async (req: AuthRequest, res: Response) => {
     const { id } = req.params;
-    const adminId = (req as any).user.id;
+    const adminId = getAuthenticatedUser(req).id;
 
     try {
         await prisma.projectAssignment.delete({
@@ -109,19 +105,16 @@ export const removeStaff = async (req: Request, res: Response) => {
 
 
         // Audit log
-        await prisma.auditLog.create({
-            data: {
-                userId: adminId,
-                action: 'REMOVE_PROJECT_STAFF',
-                targetTable: 'ProjectAssignment',
-                targetId: id as string,
-                details: `Removed assignment ${id as string}`
-
-            }
+        await createAuditLog({
+            userId: adminId,
+            action: 'REMOVE_PROJECT_STAFF',
+            targetTable: 'ProjectAssignment',
+            targetId: id as string,
+            details: `Removed assignment ${id as string}`
         });
 
         res.status(204).send();
     } catch (error) {
-        res.status(500).json({ error: 'Failed to remove staff from project' });
+        handleControllerError(res, error, 'Failed to remove staff from project');
     }
 };

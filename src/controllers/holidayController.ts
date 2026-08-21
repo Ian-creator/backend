@@ -1,7 +1,8 @@
 import { Request, Response } from 'express';
-import { PrismaClient } from '@prisma/client';
-
-const prisma = new PrismaClient();
+import { prisma } from '../lib/prisma';
+import { createAuditLog } from '../lib/audit';
+import { AuthRequest, getAuthenticatedUser } from '../lib/auth';
+import { handleControllerError } from '../lib/errors';
 
 export const getHolidays = async (req: Request, res: Response) => {
     try {
@@ -10,13 +11,13 @@ export const getHolidays = async (req: Request, res: Response) => {
         });
         res.json(holidays);
     } catch (error) {
-        res.status(500).json({ error: 'Failed to fetch holidays' });
+        handleControllerError(res, error, 'Failed to fetch holidays');
     }
 };
 
-export const addHoliday = async (req: Request, res: Response) => {
+export const addHoliday = async (req: AuthRequest, res: Response) => {
     const { name, date, type } = req.body;
-    const userId = (req as any).user.id;
+    const userId = getAuthenticatedUser(req).id;
 
     try {
         const holiday = await prisma.holiday.create({
@@ -28,25 +29,23 @@ export const addHoliday = async (req: Request, res: Response) => {
         });
 
         // Audit log
-        await prisma.auditLog.create({
-            data: {
-                userId,
-                action: 'ADD_HOLIDAY',
-                targetTable: 'Holiday',
-                targetId: holiday.id,
-                details: `Added holiday: ${name} on ${date}`
-            }
+        await createAuditLog({
+            userId,
+            action: 'ADD_HOLIDAY',
+            targetTable: 'Holiday',
+            targetId: holiday.id,
+            details: `Added holiday: ${name} on ${date}`
         });
 
         res.status(201).json(holiday);
     } catch (error) {
-        res.status(500).json({ error: 'Failed to add holiday' });
+        handleControllerError(res, error, 'Failed to add holiday');
     }
 };
 
-export const deleteHoliday = async (req: Request, res: Response) => {
+export const deleteHoliday = async (req: AuthRequest, res: Response) => {
     const { id } = req.params;
-    const userId = (req as any).user.id;
+    const userId = getAuthenticatedUser(req).id;
 
     try {
         await prisma.holiday.delete({
@@ -55,27 +54,24 @@ export const deleteHoliday = async (req: Request, res: Response) => {
         });
 
         // Audit log
-        await prisma.auditLog.create({
-            data: {
-                userId,
-                action: 'DELETE_HOLIDAY',
-                targetTable: 'Holiday',
-                targetId: id as string,
-                details: `Deleted holiday ${id as string}`
-
-            }
+        await createAuditLog({
+            userId,
+            action: 'DELETE_HOLIDAY',
+            targetTable: 'Holiday',
+            targetId: id as string,
+            details: `Deleted holiday ${id as string}`
         });
 
         res.status(204).send();
     } catch (error) {
-        res.status(500).json({ error: 'Failed to delete holiday' });
+        handleControllerError(res, error, 'Failed to delete holiday');
     }
 };
 
-export const autoUpdateHolidays = async (req: Request, res: Response) => {
+export const autoUpdateHolidays = async (req: AuthRequest, res: Response) => {
     // This would typically call an external API. 
     // For now, let's implement a mockup that adds some standard holidays if they don't exist.
-    const userId = (req as any).user.id;
+    const userId = getAuthenticatedUser(req).id;
     const currentYear = new Date().getFullYear();
 
     const defaultHolidays = [
@@ -109,19 +105,17 @@ export const autoUpdateHolidays = async (req: Request, res: Response) => {
         }
 
         if (addedCount > 0) {
-            await prisma.auditLog.create({
-                data: {
-                    userId,
-                    action: 'AUTO_UPDATE_HOLIDAYS',
-                    targetTable: 'Holiday',
-                    targetId: 'SYSTEM',
-                    details: `Auto-updated ${addedCount} holidays for year ${currentYear}`
-                }
+            await createAuditLog({
+                userId,
+                action: 'AUTO_UPDATE_HOLIDAYS',
+                targetTable: 'Holiday',
+                targetId: 'SYSTEM',
+                details: `Auto-updated ${addedCount} holidays for year ${currentYear}`
             });
         }
 
         res.json({ message: `Successfully updated holidays. Added ${addedCount} new holidays.` });
     } catch (error) {
-        res.status(500).json({ error: 'Failed to auto-update holidays' });
+        handleControllerError(res, error, 'Failed to auto-update holidays');
     }
 };

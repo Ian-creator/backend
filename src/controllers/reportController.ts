@@ -1,11 +1,13 @@
 import { Request, Response } from 'express';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../lib/prisma';
+import { AuthRequest, getAuthenticatedUser } from '../lib/auth';
+import { handleControllerError } from '../lib/errors';
+import { isOrgWideRole } from '../lib/roles';
+import { USER_NAME_SELECT } from '../lib/selects';
 
-const prisma = new PrismaClient();
-
-export const getDashboardStats = async (req: Request, res: Response) => {
+export const getDashboardStats = async (req: AuthRequest, res: Response) => {
   try {
-    const role = (req as any).user.role;
+    const role = getAuthenticatedUser(req).role;
     const logLimit = role === 'SYSTEM_ADMINISTRATOR' ? 50 : 5;
 
     const [employeeCount, departmentCount, assetCount, attendanceToday, activeFieldVisits, recentLogs] = await Promise.all([
@@ -26,7 +28,7 @@ export const getDashboardStats = async (req: Request, res: Response) => {
       prisma.auditLog.findMany({
         take: logLimit,
         orderBy: { timestamp: 'desc' },
-        include: { user: { select: { fullName: true, username: true } } }
+        include: { user: { select: USER_NAME_SELECT } }
       })
     ]);
 
@@ -57,8 +59,7 @@ export const getDashboardStats = async (req: Request, res: Response) => {
       }
     });
   } catch (error) {
-    console.error('Dashboard stats error:', error);
-    res.status(500).json({ error: 'Failed to fetch dashboard stats' });
+    handleControllerError(res, error, 'Failed to fetch dashboard stats');
   }
 };
 
@@ -91,16 +92,15 @@ export const getEmployeeReport = async (req: Request, res: Response) => {
 
     res.json({ attendance, fieldVisits });
   } catch (error) {
-    res.status(500).json({ error: 'Failed to generate employee report' });
+    handleControllerError(res, error, 'Failed to generate employee report');
   }
 };
 
-export const getTeamStats = async (req: Request, res: Response) => {
-  const supervisorId = (req as any).user.id;
-  const role = (req as any).user.role;
+export const getTeamStats = async (req: AuthRequest, res: Response) => {
+  const { id: supervisorId, role } = getAuthenticatedUser(req);
 
   try {
-    const userWhereClause = (role === 'SYSTEM_ADMINISTRATOR' || role === 'EXECUTIVE' || role === 'HR_OFFICER')
+    const userWhereClause = isOrgWideRole(role)
       ? {}
       : { supervisorId };
 
@@ -147,8 +147,7 @@ export const getTeamStats = async (req: Request, res: Response) => {
       }
     });
   } catch (error) {
-    console.error('Fetch team stats error:', error);
-    res.status(500).json({ error: 'Failed to fetch team stats' });
+    handleControllerError(res, error, 'Failed to fetch team stats');
   }
 };
 export const getAuditLogs = async (req: Request, res: Response) => {
@@ -157,13 +156,12 @@ export const getAuditLogs = async (req: Request, res: Response) => {
       orderBy: { timestamp: 'desc' },
       include: {
         user: {
-          select: { fullName: true, username: true }
+          select: USER_NAME_SELECT
         }
       }
     });
     res.json(logs);
   } catch (error) {
-    console.error('Fetch audit logs error:', error);
-    res.status(500).json({ error: 'Failed to fetch audit logs' });
+    handleControllerError(res, error, 'Failed to fetch audit logs');
   }
 };

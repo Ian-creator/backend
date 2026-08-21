@@ -1,11 +1,12 @@
 import { Request, Response } from 'express';
-import { PrismaClient, Role, Status } from '@prisma/client';
+import { Role, Status } from '@prisma/client';
 import bcrypt from 'bcrypt';
+import { prisma } from '../lib/prisma';
+import { createAuditLog } from '../lib/audit';
+import { AuthRequest, getAuthenticatedUser } from '../lib/auth';
+import { handleControllerError } from '../lib/errors';
 
-
-const prisma = new PrismaClient();
-
-export const createEmployee = async (req: Request, res: Response) => {
+export const createEmployee = async (req: AuthRequest, res: Response) => {
   const { 
     username, password, fullName, jobTitle, nin, role, 
     departmentId, supervisorId, photoUrl 
@@ -30,14 +31,12 @@ export const createEmployee = async (req: Request, res: Response) => {
     });
 
     // Log the action
-    await prisma.auditLog.create({
-      data: {
-        userId: (req as any).user.id,
-        action: 'CREATE_EMPLOYEE',
-        targetTable: 'User',
-        targetId: newUser.id,
-        details: `Created employee ${username}`
-      }
+    await createAuditLog({
+      userId: getAuthenticatedUser(req).id,
+      action: 'CREATE_EMPLOYEE',
+      targetTable: 'User',
+      targetId: newUser.id,
+      details: `Created employee ${username}`
     });
 
     res.status(201).json(newUser);
@@ -51,7 +50,7 @@ export const createEmployee = async (req: Request, res: Response) => {
   }
 };
 
-export const updateEmployeeStatus = async (req: Request, res: Response) => {
+export const updateEmployeeStatus = async (req: AuthRequest, res: Response) => {
   const { id } = req.params;
   const { status } = req.body;
 
@@ -62,20 +61,17 @@ export const updateEmployeeStatus = async (req: Request, res: Response) => {
 
     });
 
-    await prisma.auditLog.create({
-      data: {
-        userId: (req as any).user.id,
-        action: 'UPDATE_STATUS',
-        targetTable: 'User',
-        targetId: id as string,
-        details: `Updated status of ${updatedUser.username} to ${status as string}`
-
-      }
+    await createAuditLog({
+      userId: getAuthenticatedUser(req).id,
+      action: 'UPDATE_STATUS',
+      targetTable: 'User',
+      targetId: id as string,
+      details: `Updated status of ${updatedUser.username} to ${status as string}`
     });
 
     res.json(updatedUser);
   } catch (error) {
-    res.status(500).json({ error: 'Failed to update status' });
+    handleControllerError(res, error, 'Failed to update status');
   }
 };
 
@@ -94,6 +90,6 @@ export const getEmployees = async (req: Request, res: Response) => {
     });
     res.json(employees);
   } catch (error) {
-    res.status(500).json({ error: 'Failed to fetch employees' });
+    handleControllerError(res, error, 'Failed to fetch employees');
   }
 };

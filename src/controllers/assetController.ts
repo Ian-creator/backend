@@ -1,9 +1,12 @@
 import { Request, Response } from 'express';
-import { PrismaClient, AssetCategory } from '@prisma/client';
+import { AssetCategory } from '@prisma/client';
+import { prisma } from '../lib/prisma';
+import { createAuditLog } from '../lib/audit';
+import { getAuthenticatedUser, AuthRequest } from '../lib/auth';
+import { handleControllerError } from '../lib/errors';
+import { USER_FULL_NAME_JOB_TITLE_SELECT } from '../lib/selects';
 
-const prisma = new PrismaClient();
-
-export const createAsset = async (req: Request, res: Response) => {
+export const createAsset = async (req: AuthRequest, res: Response) => {
   const { 
     name, category, serialNumber, purchaseDate, value, 
     status, assignedToId, assignedToLocation 
@@ -23,19 +26,17 @@ export const createAsset = async (req: Request, res: Response) => {
       }
     });
 
-    await prisma.auditLog.create({
-      data: {
-        userId: (req as any).user.id,
-        action: 'CREATE_ASSET',
-        targetTable: 'Asset',
-        targetId: asset.id,
-        details: `Recorded asset ${name} (${serialNumber})`
-      }
+    await createAuditLog({
+      userId: getAuthenticatedUser(req).id,
+      action: 'CREATE_ASSET',
+      targetTable: 'Asset',
+      targetId: asset.id,
+      details: `Recorded asset ${name} (${serialNumber})`
     });
 
     res.status(201).json(asset);
   } catch (error) {
-    res.status(500).json({ error: 'Failed to record asset' });
+    handleControllerError(res, error, 'Failed to record asset');
   }
 };
 
@@ -44,17 +45,17 @@ export const getAssets = async (req: Request, res: Response) => {
     const assets = await prisma.asset.findMany({
       include: {
         assignedTo: {
-          select: { id: true, fullName: true, jobTitle: true }
+          select: { id: true, ...USER_FULL_NAME_JOB_TITLE_SELECT }
         }
       }
     });
     res.json(assets);
   } catch (error) {
-    res.status(500).json({ error: 'Failed to fetch assets' });
+    handleControllerError(res, error, 'Failed to fetch assets');
   }
 };
 
-export const updateAsset = async (req: Request, res: Response) => {
+export const updateAsset = async (req: AuthRequest, res: Response) => {
   const { id } = req.params;
   const data = req.body;
 
@@ -68,19 +69,16 @@ export const updateAsset = async (req: Request, res: Response) => {
       data
     });
 
-    await prisma.auditLog.create({
-      data: {
-        userId: (req as any).user.id,
-        action: 'UPDATE_ASSET',
-        targetTable: 'Asset',
-        targetId: id as string,
-        details: `Updated asset ${asset.name}`
-
-      }
+    await createAuditLog({
+      userId: getAuthenticatedUser(req).id,
+      action: 'UPDATE_ASSET',
+      targetTable: 'Asset',
+      targetId: id as string,
+      details: `Updated asset ${asset.name}`
     });
 
     res.json(asset);
   } catch (error) {
-    res.status(500).json({ error: 'Failed to update asset' });
+    handleControllerError(res, error, 'Failed to update asset');
   }
 };
