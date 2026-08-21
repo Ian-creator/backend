@@ -3,13 +3,19 @@ import bcrypt from 'bcrypt';
 
 import jwt from 'jsonwebtoken';
 import { PrismaClient } from '@prisma/client';
+import { z } from 'zod';
+import { JWT_SECRET } from '../config/env';
+import { sendValidationError } from '../utils/validation';
 
 const prisma = new PrismaClient();
 
-const getJwtSecret = () => process.env.JWT_SECRET || 'secret';
-
 export const login = async (req: Request, res: Response) => {
-  const { username, password } = req.body;
+  const result = z.object({
+    username: z.string().trim().min(1),
+    password: z.string().min(1)
+  }).safeParse(req.body);
+  if (sendValidationError(result, res)) return;
+  const { username, password } = result.data;
 
   try {
     const user = await prisma.user.findUnique({
@@ -40,7 +46,7 @@ export const login = async (req: Request, res: Response) => {
 
     const token = jwt.sign(
       { id: user.id, role: user.role, username: user.username },
-      getJwtSecret(),
+      JWT_SECRET,
       { expiresIn: '8h' }
     );
 

@@ -56,12 +56,19 @@ export const getAssets = async (req: Request, res: Response) => {
 
 export const updateAsset = async (req: Request, res: Response) => {
   const { id } = req.params;
-  const data = req.body;
+  const { name, category, serialNumber, purchaseDate, value, status, assignedToId, assignedToLocation } = req.body;
+  const data: any = {
+    ...(name !== undefined && { name }),
+    ...(category !== undefined && { category: category as AssetCategory }),
+    ...(serialNumber !== undefined && { serialNumber }),
+    ...(purchaseDate !== undefined && { purchaseDate: new Date(purchaseDate) }),
+    ...(value !== undefined && { value: parseFloat(value) }),
+    ...(status !== undefined && { status }),
+    ...(assignedToId !== undefined && { assignedToId }),
+    ...(assignedToLocation !== undefined && { assignedToLocation })
+  };
 
   try {
-    if (data.purchaseDate) data.purchaseDate = new Date(data.purchaseDate);
-    if (data.value) data.value = parseFloat(data.value);
-
     const asset = await prisma.asset.update({
       where: { id: id as string }
 ,

@@ -32,16 +32,11 @@ var __importStar = (this && this.__importStar) || (function () {
         return result;
     };
 })();
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.getWorkplans = exports.uploadWorkplan = void 0;
 const client_1 = require("@prisma/client");
 const xlsx = __importStar(require("xlsx"));
-const multer_1 = __importDefault(require("multer"));
 const prisma = new client_1.PrismaClient();
-const upload = (0, multer_1.default)({ storage: multer_1.default.memoryStorage() });
 const uploadWorkplan = async (req, res) => {
     const file = req.file;
     if (!file) {
@@ -98,11 +93,8 @@ const uploadWorkplan = async (req, res) => {
         res.status(201).json(workplan);
     }
     catch (error) {
-        console.error('Workplan upload error details:', error);
-        res.status(500).json({
-            error: 'Failed to process workplan',
-            details: error.message || 'Unknown error'
-        });
+        console.error('Workplan upload error:', error);
+        res.status(500).json({ error: 'Failed to process workplan' });
     }
 };
 exports.uploadWorkplan = uploadWorkplan;

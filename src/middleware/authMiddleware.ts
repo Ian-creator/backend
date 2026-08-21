@@ -1,7 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
-
-const JWT_SECRET = process.env.JWT_SECRET || 'secret';
+import { JWT_SECRET } from '../config/env';
 
 export interface AuthRequest extends Request {
   user?: {
@@ -18,14 +17,12 @@ export const authenticate = (req: AuthRequest, res: Response, next: NextFunction
     return res.status(401).json({ error: 'No token, authorization denied' });
   }
 
-  const secret = process.env.JWT_SECRET || 'secret';
-
   try {
-    const decoded = jwt.verify(token, secret) as { id: string; role: string; username: string };
+    const decoded = jwt.verify(token, JWT_SECRET) as { id: string; role: string; username: string };
     req.user = decoded;
     next();
   } catch (error) {
-    console.error(`Auth failed for token: ${token.substring(0, 10)}... Error:`, (error as any).message);
+    console.error('Auth failed. Error:', (error as any).message);
     res.status(401).json({ error: 'Token is not valid' });
   }
 };

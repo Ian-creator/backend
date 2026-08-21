@@ -2,11 +2,19 @@ import { Request, Response } from 'express';
 import { PrismaClient } from '@prisma/client';
 import { isWithinOffice } from '../utils/geofence';
 import { io } from '../server';
+import { z } from 'zod';
+import { sendValidationError } from '../utils/validation';
 
 const prisma = new PrismaClient();
 
 export const signIn = async (req: Request, res: Response) => {
-  const { lat, lon, method } = req.body;
+  const result = z.object({
+    lat: z.number().finite().min(-90).max(90),
+    lon: z.number().finite().min(-180).max(180),
+    method: z.string().trim().min(1).optional()
+  }).safeParse(req.body);
+  if (sendValidationError(result, res)) return;
+  const { lat, lon, method } = result.data;
   const userId = (req as any).user.id;
 
   try {
@@ -51,7 +59,13 @@ export const signIn = async (req: Request, res: Response) => {
 };
 
 export const logFieldVisit = async (req: Request, res: Response) => {
-  const { lat, lon, details } = req.body;
+  const result = z.object({
+    lat: z.number().finite().min(-90).max(90),
+    lon: z.number().finite().min(-180).max(180),
+    details: z.string().trim().min(1)
+  }).safeParse(req.body);
+  if (sendValidationError(result, res)) return;
+  const { lat, lon, details } = result.data;
   const userId = (req as any).user.id;
 
   try {
@@ -82,7 +96,12 @@ export const logFieldVisit = async (req: Request, res: Response) => {
 };
 
 export const returnFromField = async (req: Request, res: Response) => {
-  const { lat, lon } = req.body;
+  const result = z.object({
+    lat: z.number().finite().min(-90).max(90),
+    lon: z.number().finite().min(-180).max(180)
+  }).safeParse(req.body);
+  if (sendValidationError(result, res)) return;
+  const { lat, lon } = result.data;
   const userId = (req as any).user.id;
 
   try {

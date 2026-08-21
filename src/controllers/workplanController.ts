@@ -1,11 +1,8 @@
 import { Request, Response } from 'express';
 import { PrismaClient } from '@prisma/client';
 import * as xlsx from 'xlsx';
-import multer from 'multer';
 
 const prisma = new PrismaClient();
-const upload = multer({ storage: multer.memoryStorage() });
-
 export const uploadWorkplan = async (req: Request, res: Response) => {
   const file = req.file;
   if (!file) {
@@ -73,11 +70,8 @@ export const uploadWorkplan = async (req: Request, res: Response) => {
 
     res.status(201).json(workplan);
   } catch (error: any) {
-    console.error('Workplan upload error details:', error);
-    res.status(500).json({
-      error: 'Failed to process workplan',
-      details: error.message || 'Unknown error'
-    });
+    console.error('Workplan upload error:', error);
+    res.status(500).json({ error: 'Failed to process workplan' });
   }
 };
 

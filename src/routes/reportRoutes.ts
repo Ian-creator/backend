@@ -6,9 +6,9 @@ const router = Router();
 
 router.use(authenticate);
 
-router.get('/dashboard', getDashboardStats);
+router.get('/dashboard', authorize(['HR_OFFICER', 'EXECUTIVE', 'MANAGER', 'IT_MANAGER']), getDashboardStats);
 router.get('/employee/:userId', getEmployeeReport);
 router.get('/team-stats', getTeamStats);
-router.get('/logs', getAuditLogs);
+router.get('/logs', authorize(['HR_OFFICER']), getAuditLogs);
 
 export default router;

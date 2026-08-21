@@ -20,11 +20,16 @@ const getNotifications = async (req, res) => {
 exports.getNotifications = getNotifications;
 const markAsRead = async (req, res) => {
     const { id } = req.params;
+    const userId = req.user.id;
     try {
-        const notification = await prisma.notification.update({
-            where: { id: id },
+        const result = await prisma.notification.updateMany({
+            where: { id: id, userId },
             data: { read: true }
         });
+        if (result.count === 0) {
+            return res.status(404).json({ error: 'Notification not found' });
+        }
+        const notification = await prisma.notification.findUnique({ where: { id: id } });
         res.json(notification);
     }
     catch (error) {

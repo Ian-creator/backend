@@ -4,9 +4,18 @@ exports.getTeamAttendance = exports.getAttendanceHistory = exports.returnFromFie
 const client_1 = require("@prisma/client");
 const geofence_1 = require("../utils/geofence");
 const server_1 = require("../server");
+const zod_1 = require("zod");
+const validation_1 = require("../utils/validation");
 const prisma = new client_1.PrismaClient();
 const signIn = async (req, res) => {
-    const { lat, lon, method } = req.body;
+    const result = zod_1.z.object({
+        lat: zod_1.z.number().finite().min(-90).max(90),
+        lon: zod_1.z.number().finite().min(-180).max(180),
+        method: zod_1.z.string().trim().min(1).optional()
+    }).safeParse(req.body);
+    if ((0, validation_1.sendValidationError)(result, res))
+        return;
+    const { lat, lon, method } = result.data;
     const userId = req.user.id;
     try {
         // Check geofence
@@ -46,7 +55,14 @@ const signIn = async (req, res) => {
 };
 exports.signIn = signIn;
 const logFieldVisit = async (req, res) => {
-    const { lat, lon, details } = req.body;
+    const result = zod_1.z.object({
+        lat: zod_1.z.number().finite().min(-90).max(90),
+        lon: zod_1.z.number().finite().min(-180).max(180),
+        details: zod_1.z.string().trim().min(1)
+    }).safeParse(req.body);
+    if ((0, validation_1.sendValidationError)(result, res))
+        return;
+    const { lat, lon, details } = result.data;
     const userId = req.user.id;
     try {
         const fieldVisit = await prisma.fieldVisit.create({
@@ -75,7 +91,13 @@ const logFieldVisit = async (req, res) => {
 };
 exports.logFieldVisit = logFieldVisit;
 const returnFromField = async (req, res) => {
-    const { lat, lon } = req.body;
+    const result = zod_1.z.object({
+        lat: zod_1.z.number().finite().min(-90).max(90),
+        lon: zod_1.z.number().finite().min(-180).max(180)
+    }).safeParse(req.body);
+    if ((0, validation_1.sendValidationError)(result, res))
+        return;
+    const { lat, lon } = result.data;
     const userId = req.user.id;
     try {
         // 1. Close open field visit

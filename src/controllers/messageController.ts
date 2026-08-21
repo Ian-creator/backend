@@ -68,8 +68,13 @@ export const getMessageDetails = async (req: Request, res: Response) => {
 
         if (!message) return res.status(404).json({ error: 'Message not found' });
 
+        const userId = (req as any).user.id;
+        if (message.senderId !== userId && message.receiverId !== userId) {
+            return res.status(403).json({ error: 'Access denied' });
+        }
+
         // Mark as read if receiver is viewing
-        if (message.receiverId === (req as any).user.id && !message.read) {
+        if (message.receiverId === userId && !message.read) {
             await prisma.message.update({
                 where: { id: id as string },
                 data: { read: true }
