@@ -1,7 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
-
-const JWT_SECRET = process.env.JWT_SECRET || 'secret';
+import { env } from '../config/env';
 
 export interface AuthRequest extends Request {
   user?: {
@@ -18,15 +17,21 @@ export const authenticate = (req: AuthRequest, res: Response, next: NextFunction
     return res.status(401).json({ error: 'No token, authorization denied' });
   }
 
-  const secret = process.env.JWT_SECRET || 'secret';
-
   try {
-    const decoded = jwt.verify(token, secret) as { id: string; role: string; username: string };
+    const decoded = jwt.verify(token, env.jwtSecret) as { id: string; role: string; username: string };
     req.user = decoded;
     next();
   } catch (error) {
-    console.error(`Auth failed for token: ${token.substring(0, 10)}... Error:`, (error as any).message);
-    res.status(401).json({ error: 'Token is not valid' });
+    if (error instanceof jwt.TokenExpiredError) {
+      return res.status(401).json({ error: 'Token has expired' });
+    }
+    if (error instanceof jwt.JsonWebTokenError) {
+      console.warn('Rejected request with invalid token:', error.message);
+      return res.status(401).json({ error: 'Token is not valid' });
+    }
+    // Anything else is a server-side fault (e.g. misconfigured secret) and must
+    // not be reported to the client as an authentication failure.
+    return next(error);
   }
 };
 

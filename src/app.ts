@@ -2,9 +2,9 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
-import dotenv from 'dotenv';
 
-dotenv.config();
+import { env } from './config/env';
+import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 
 import authRoutes from './routes/authRoutes';
 import hrRoutes from './routes/hrRoutes';
@@ -24,7 +24,7 @@ const app = express();
 // Middleware
 app.use(helmet());
 const corsOptions = {
-  origin: process.env.CORS_ORIGIN || '*',
+  origin: env.corsOrigin,
   credentials: true,
 };
 app.use(cors(corsOptions));
@@ -49,10 +49,7 @@ app.get('/health', (req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
 
-// Basic Error Handler
-app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
-  console.error(err.stack);
-  res.status(500).json({ error: 'Something went wrong!' });
-});
+app.use(notFoundHandler);
+app.use(errorHandler);
 
 export default app;
