@@ -2,11 +2,10 @@ import { Request, Response } from 'express';
 import bcrypt from 'bcrypt';
 
 import jwt from 'jsonwebtoken';
-import { PrismaClient } from '@prisma/client';
-
-const prisma = new PrismaClient();
-
-const getJwtSecret = () => process.env.JWT_SECRET || 'secret';
+import { prisma } from '../lib/prisma';
+import { createAuditLog } from '../lib/audit';
+import { getJwtSecret } from '../lib/jwt';
+import { handleControllerError } from '../lib/errors';
 
 export const login = async (req: Request, res: Response) => {
   const { username, password } = req.body;
@@ -48,14 +47,12 @@ export const login = async (req: Request, res: Response) => {
       data: { username, success: true, userId: user.id, ipAddress: req.ip },
     });
 
-    await prisma.auditLog.create({
-      data: {
-        userId: user.id,
-        action: 'LOGIN',
-        targetTable: 'User',
-        targetId: user.id,
-        details: `Logged in to the system`
-      }
+    await createAuditLog({
+      userId: user.id,
+      action: 'LOGIN',
+      targetTable: 'User',
+      targetId: user.id,
+      details: `Logged in to the system`
     });
 
     res.json({
@@ -70,6 +67,6 @@ export const login = async (req: Request, res: Response) => {
     });
   } catch (error) {
     console.error('Login error:', error);
-    res.status(500).json({ error: 'Server error' });
+    handleControllerError(res, error, 'Server error');
   }
 };

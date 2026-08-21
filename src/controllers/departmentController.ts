@@ -1,9 +1,10 @@
 import { Request, Response } from 'express';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../lib/prisma';
+import { createAuditLog } from '../lib/audit';
+import { AuthRequest, getAuthenticatedUser } from '../lib/auth';
+import { handleControllerError } from '../lib/errors';
 
-const prisma = new PrismaClient();
-
-export const createDepartment = async (req: Request, res: Response) => {
+export const createDepartment = async (req: AuthRequest, res: Response) => {
   const { name } = req.body;
 
   try {
@@ -11,19 +12,17 @@ export const createDepartment = async (req: Request, res: Response) => {
       data: { name }
     });
 
-    await prisma.auditLog.create({
-      data: {
-        userId: (req as any).user.id,
-        action: 'CREATE_DEPARTMENT',
-        targetTable: 'Department',
-        targetId: newDept.id,
-        details: `Created department ${name}`
-      }
+    await createAuditLog({
+      userId: getAuthenticatedUser(req).id,
+      action: 'CREATE_DEPARTMENT',
+      targetTable: 'Department',
+      targetId: newDept.id,
+      details: `Created department ${name}`
     });
 
     res.status(201).json(newDept);
   } catch (error) {
-    res.status(500).json({ error: 'Failed to create department' });
+    handleControllerError(res, error, 'Failed to create department');
   }
 };
 
@@ -38,6 +37,6 @@ export const getDepartments = async (req: Request, res: Response) => {
     });
     res.json(departments);
   } catch (error) {
-    res.status(500).json({ error: 'Failed to fetch departments' });
+    handleControllerError(res, error, 'Failed to fetch departments');
   }
 };

@@ -1,15 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
-
-const JWT_SECRET = process.env.JWT_SECRET || 'secret';
-
-export interface AuthRequest extends Request {
-  user?: {
-    id: string;
-    role: string;
-    username: string;
-  };
-}
+import { AuthRequest } from '../lib/auth';
+import { getJwtSecret } from '../lib/jwt';
 
 export const authenticate = (req: AuthRequest, res: Response, next: NextFunction) => {
   const token = req.header('Authorization')?.replace('Bearer ', '');
@@ -18,7 +10,7 @@ export const authenticate = (req: AuthRequest, res: Response, next: NextFunction
     return res.status(401).json({ error: 'No token, authorization denied' });
   }
 
-  const secret = process.env.JWT_SECRET || 'secret';
+  const secret = getJwtSecret();
 
   try {
     const decoded = jwt.verify(token, secret) as { id: string; role: string; username: string };

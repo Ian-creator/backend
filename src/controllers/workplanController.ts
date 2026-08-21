@@ -1,12 +1,14 @@
 import { Request, Response } from 'express';
-import { PrismaClient } from '@prisma/client';
 import * as xlsx from 'xlsx';
 import multer from 'multer';
-
-const prisma = new PrismaClient();
+import { prisma } from '../lib/prisma';
+import { createAuditLog } from '../lib/audit';
+import { AuthRequest, getAuthenticatedUser } from '../lib/auth';
+import { handleControllerError } from '../lib/errors';
+import { isSelfScopedRole } from '../lib/roles';
 const upload = multer({ storage: multer.memoryStorage() });
 
-export const uploadWorkplan = async (req: Request, res: Response) => {
+export const uploadWorkplan = async (req: AuthRequest, res: Response) => {
   const file = req.file;
   if (!file) {
     console.log('Upload failed: No file found in request');
@@ -14,7 +16,7 @@ export const uploadWorkplan = async (req: Request, res: Response) => {
   }
 
   try {
-    console.log(`Processing upload: ${file.originalname}, user: ${(req as any).user?.username}`);
+    console.log(`Processing upload: ${file.originalname}, user: ${req.user?.username}`);
 
     if (!file.buffer) {
       throw new Error('File buffer is missing');
@@ -53,22 +55,20 @@ export const uploadWorkplan = async (req: Request, res: Response) => {
 
     const workplan = await prisma.workplan.create({
       data: {
-        userId: (req as any).user.id,
+        userId: getAuthenticatedUser(req).id,
         fileName: file.originalname,
         fileUrl: 'placeholder-url',
         content: sheetData as any,
-        uploadedBy: (req as any).user.username
+        uploadedBy: getAuthenticatedUser(req).username
       }
     });
 
-    await prisma.auditLog.create({
-      data: {
-        userId: (req as any).user.id,
-        action: 'UPLOAD_WORKPLAN',
-        targetTable: 'Workplan',
-        targetId: workplan.id,
-        details: `Uploaded workplan: ${file.originalname}`
-      }
+    await createAuditLog({
+      userId: getAuthenticatedUser(req).id,
+      action: 'UPLOAD_WORKPLAN',
+      targetTable: 'Workplan',
+      targetId: workplan.id,
+      details: `Uploaded workplan: ${file.originalname}`
     });
 
     res.status(201).json(workplan);
@@ -81,13 +81,12 @@ export const uploadWorkplan = async (req: Request, res: Response) => {
   }
 };
 
-export const getWorkplans = async (req: Request, res: Response) => {
-  const userId = (req as any).user.id;
-  const role = (req as any).user.role;
+export const getWorkplans = async (req: AuthRequest, res: Response) => {
+  const { id: userId, role } = getAuthenticatedUser(req);
 
   try {
     let query: any = {};
-    if (role === 'EMPLOYEE' || role === 'OFFICER' || role === 'ASSISTANT') query.userId = userId;
+    if (isSelfScopedRole(role)) query.userId = userId;
     // Supervisors and others can see more based on RBAC logic (simplified here)
 
     const workplans = await prisma.workplan.findMany({
@@ -96,7 +95,7 @@ export const getWorkplans = async (req: Request, res: Response) => {
     });
     res.json(workplans);
   } catch (error) {
-    res.status(500).json({ error: 'Failed to fetch workplans' });
+    handleControllerError(res, error, 'Failed to fetch workplans');
   }
 };
 

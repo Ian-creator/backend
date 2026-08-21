@@ -1,16 +1,18 @@
 import { Request, Response } from 'express';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../lib/prisma';
+import { createAuditLog } from '../lib/audit';
+import { AuthRequest, getAuthenticatedUser } from '../lib/auth';
+import { handleControllerError } from '../lib/errors';
+import { isSelfScopedRole } from '../lib/roles';
+import { USER_FULL_NAME_JOB_TITLE_SELECT } from '../lib/selects';
 
-const prisma = new PrismaClient();
-
-export const getTimesheets = async (req: Request, res: Response) => {
-  const userId = (req as any).user.id;
-  const role = (req as any).user.role;
+export const getTimesheets = async (req: AuthRequest, res: Response) => {
+  const { id: userId, role } = getAuthenticatedUser(req);
 
   try {
     let query: any = {};
     // Employees only see their own. Supervisors/Admins see more.
-    if (role === 'EMPLOYEE' || role === 'ASSISTANT' || role === 'OFFICER') {
+    if (isSelfScopedRole(role)) {
       query.userId = userId;
     } else if (role === 'SUPERVISOR' || role === 'MANAGER') {
       // Logic for supervisors to see their team's timesheets could be added here
@@ -22,8 +24,7 @@ export const getTimesheets = async (req: Request, res: Response) => {
       include: {
         user: {
           select: {
-            fullName: true,
-            jobTitle: true
+            ...USER_FULL_NAME_JOB_TITLE_SELECT
           }
         }
       },
@@ -31,13 +32,13 @@ export const getTimesheets = async (req: Request, res: Response) => {
     });
     res.json(timesheets);
   } catch (error) {
-    res.status(500).json({ error: 'Failed to fetch timesheets' });
+    handleControllerError(res, error, 'Failed to fetch timesheets');
   }
 };
 
-export const createTimesheet = async (req: Request, res: Response) => {
+export const createTimesheet = async (req: AuthRequest, res: Response) => {
   const { periodStart, periodEnd, comments } = req.body;
-  const userId = (req as any).user.id;
+  const userId = getAuthenticatedUser(req).id;
 
   try {
     const start = new Date(periodStart);
@@ -119,24 +120,22 @@ export const createTimesheet = async (req: Request, res: Response) => {
       }
     });
 
-    await prisma.auditLog.create({
-      data: {
-        userId,
-        action: 'CREATE_TIMESHEET',
-        targetTable: 'Timesheet',
-        targetId: timesheet.id,
-        details: `Generated logic-based timesheet. Total hours: ${dailyData.reduce((sum, d) => sum + d.totalHours, 0)}`
-      }
+    await createAuditLog({
+      userId,
+      action: 'CREATE_TIMESHEET',
+      targetTable: 'Timesheet',
+      targetId: timesheet.id,
+      details: `Generated logic-based timesheet. Total hours: ${dailyData.reduce((sum, d) => sum + d.totalHours, 0)}`
     });
 
     res.status(201).json(timesheet);
   } catch (error) {
     console.error('Create timesheet error:', error);
-    res.status(500).json({ error: 'Failed to create timesheet' });
+    handleControllerError(res, error, 'Failed to create timesheet');
   }
 };
 
-export const updateTimesheetStatus = async (req: Request, res: Response) => {
+export const updateTimesheetStatus = async (req: AuthRequest, res: Response) => {
   const { id } = req.params;
   const { status, supervisorComment } = req.body;
 
@@ -150,17 +149,15 @@ export const updateTimesheetStatus = async (req: Request, res: Response) => {
       }
     });
 
-    await prisma.auditLog.create({
-      data: {
-        userId: (req as any).user.id,
-        action: 'UPDATE_TIMESHEET_STATUS',
-        targetTable: 'Timesheet',
-        targetId: id as string,
-        details: `Updated timesheet ${id} status to ${status}`
-      }
+    await createAuditLog({
+      userId: getAuthenticatedUser(req).id,
+      action: 'UPDATE_TIMESHEET_STATUS',
+      targetTable: 'Timesheet',
+      targetId: id as string,
+      details: `Updated timesheet ${id} status to ${status}`
     });
     res.json(timesheet);
   } catch (error) {
-    res.status(500).json({ error: 'Failed to update timesheet' });
+    handleControllerError(res, error, 'Failed to update timesheet');
   }
 };

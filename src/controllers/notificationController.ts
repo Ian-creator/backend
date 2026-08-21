@@ -1,10 +1,10 @@
 import { Request, Response } from 'express';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../lib/prisma';
+import { AuthRequest, getAuthenticatedUser } from '../lib/auth';
+import { handleControllerError } from '../lib/errors';
 
-const prisma = new PrismaClient();
-
-export const getNotifications = async (req: Request, res: Response) => {
-    const userId = (req as any).user.id;
+export const getNotifications = async (req: AuthRequest, res: Response) => {
+    const userId = getAuthenticatedUser(req).id;
     try {
         const notifications = await prisma.notification.findMany({
             where: { userId },
@@ -13,7 +13,7 @@ export const getNotifications = async (req: Request, res: Response) => {
         });
         res.json(notifications);
     } catch (error) {
-        res.status(500).json({ error: 'Failed to fetch notifications' });
+        handleControllerError(res, error, 'Failed to fetch notifications');
     }
 };
 
@@ -26,18 +26,18 @@ export const markAsRead = async (req: Request, res: Response) => {
         });
         res.json(notification);
     } catch (error) {
-        res.status(500).json({ error: 'Failed to update notification' });
+        handleControllerError(res, error, 'Failed to update notification');
     }
 };
 
-export const clearNotifications = async (req: Request, res: Response) => {
-    const userId = (req as any).user.id;
+export const clearNotifications = async (req: AuthRequest, res: Response) => {
+    const userId = getAuthenticatedUser(req).id;
     try {
         await prisma.notification.deleteMany({
             where: { userId }
         });
         res.status(204).send();
     } catch (error) {
-        res.status(500).json({ error: 'Failed to clear notifications' });
+        handleControllerError(res, error, 'Failed to clear notifications');
     }
 };
