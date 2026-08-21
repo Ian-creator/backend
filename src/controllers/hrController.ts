@@ -14,7 +14,7 @@ export const createEmployee = async (req: Request, res: Response) => {
     fullName: z.string().trim().min(1),
     jobTitle: z.string().trim().min(1),
     nin: z.string().trim().min(1),
-    role: z.enum(['SYSTEM_ADMINISTRATOR', 'IT_MANAGER', 'EXECUTIVE', 'MANAGER', 'HR_OFFICER', 'OFFICER', 'SUPERVISOR', 'EMPLOYEE', 'ASSISTANT']),
+    role: z.nativeEnum(Role),
     departmentId: z.string().trim().min(1).optional(),
     supervisorId: z.string().trim().min(1).optional(),
     photoUrl: z.string().trim().optional()
@@ -32,11 +32,15 @@ export const createEmployee = async (req: Request, res: Response) => {
         fullName,
         jobTitle,
         nin,
-        role: role as Role,
+        role,
         departmentId: departmentId || null,
         supervisorId: supervisorId || null,
         photoUrl,
         status: Status.ACTIVE
+      },
+      select: {
+        id: true, username: true, role: true, status: true, fullName: true, jobTitle: true,
+        nin: true, photoUrl: true, departmentId: true, supervisorId: true
       }
     });
 
@@ -51,14 +55,7 @@ export const createEmployee = async (req: Request, res: Response) => {
       }
     });
 
-    const safeUser = await prisma.user.findUnique({
-      where: { id: newUser.id },
-      select: {
-        id: true, username: true, role: true, status: true, fullName: true, jobTitle: true,
-        nin: true, photoUrl: true, departmentId: true, supervisorId: true
-      }
-    });
-    res.status(201).json(safeUser);
+    res.status(201).json(newUser);
   } catch (error: any) {
     console.error('Create employee error:', error);
     if (error.code === 'P2002') {
@@ -72,7 +69,7 @@ export const createEmployee = async (req: Request, res: Response) => {
 export const updateEmployeeStatus = async (req: Request, res: Response) => {
   const { id } = req.params;
   const result = z.object({
-    status: z.enum(['ACTIVE', 'PROBATION', 'SUSPENDED', 'TERMINATED'])
+    status: z.nativeEnum(Status)
   }).safeParse(req.body);
   if (sendValidationError(result, res)) return;
   const { status } = result.data;
@@ -80,7 +77,7 @@ export const updateEmployeeStatus = async (req: Request, res: Response) => {
   try {
     const updatedUser = await prisma.user.update({
       where: { id: id as string },
-      data: { status: status as Status },
+      data: { status },
       select: { id: true, username: true, role: true, status: true, fullName: true, jobTitle: true }
 
     });
@@ -91,7 +88,7 @@ export const updateEmployeeStatus = async (req: Request, res: Response) => {
         action: 'UPDATE_STATUS',
         targetTable: 'User',
         targetId: id as string,
-        details: `Updated status of ${updatedUser.username} to ${status as string}`
+        details: `Updated status of ${updatedUser.username} to ${status}`
 
       }
     });

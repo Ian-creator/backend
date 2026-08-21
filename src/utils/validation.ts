@@ -1,8 +1,9 @@
 import { z } from 'zod';
+import { Response } from 'express';
 
 export const sendValidationError = <T>(
   result: z.SafeParseReturnType<unknown, T>,
-  res: any
+  res: Response
 ): result is z.SafeParseError<unknown> => {
   if (result.success) return false;
 

@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { PrismaClient, AssetCategory } from '@prisma/client';
+import { PrismaClient, AssetCategory, Prisma } from '@prisma/client';
 
 const prisma = new PrismaClient();
 
@@ -57,7 +57,7 @@ export const getAssets = async (req: Request, res: Response) => {
 export const updateAsset = async (req: Request, res: Response) => {
   const { id } = req.params;
   const { name, category, serialNumber, purchaseDate, value, status, assignedToId, assignedToLocation } = req.body;
-  const data: any = {
+  const data: Prisma.AssetUpdateInput = {
     ...(name !== undefined && { name }),
     ...(category !== undefined && { category: category as AssetCategory }),
     ...(serialNumber !== undefined && { serialNumber }),

@@ -16,7 +16,7 @@ const createEmployee = async (req, res) => {
         fullName: zod_1.z.string().trim().min(1),
         jobTitle: zod_1.z.string().trim().min(1),
         nin: zod_1.z.string().trim().min(1),
-        role: zod_1.z.enum(['SYSTEM_ADMINISTRATOR', 'IT_MANAGER', 'EXECUTIVE', 'MANAGER', 'HR_OFFICER', 'OFFICER', 'SUPERVISOR', 'EMPLOYEE', 'ASSISTANT']),
+        role: zod_1.z.nativeEnum(client_1.Role),
         departmentId: zod_1.z.string().trim().min(1).optional(),
         supervisorId: zod_1.z.string().trim().min(1).optional(),
         photoUrl: zod_1.z.string().trim().optional()
@@ -33,11 +33,15 @@ const createEmployee = async (req, res) => {
                 fullName,
                 jobTitle,
                 nin,
-                role: role,
+                role,
                 departmentId: departmentId || null,
                 supervisorId: supervisorId || null,
                 photoUrl,
                 status: client_1.Status.ACTIVE
+            },
+            select: {
+                id: true, username: true, role: true, status: true, fullName: true, jobTitle: true,
+                nin: true, photoUrl: true, departmentId: true, supervisorId: true
             }
         });
         // Log the action
@@ -50,14 +54,7 @@ const createEmployee = async (req, res) => {
                 details: `Created employee ${username}`
             }
         });
-        const safeUser = await prisma.user.findUnique({
-            where: { id: newUser.id },
-            select: {
-                id: true, username: true, role: true, status: true, fullName: true, jobTitle: true,
-                nin: true, photoUrl: true, departmentId: true, supervisorId: true
-            }
-        });
-        res.status(201).json(safeUser);
+        res.status(201).json(newUser);
     }
     catch (error) {
         console.error('Create employee error:', error);
@@ -72,7 +69,7 @@ exports.createEmployee = createEmployee;
 const updateEmployeeStatus = async (req, res) => {
     const { id } = req.params;
     const result = zod_1.z.object({
-        status: zod_1.z.enum(['ACTIVE', 'PROBATION', 'SUSPENDED', 'TERMINATED'])
+        status: zod_1.z.nativeEnum(client_1.Status)
     }).safeParse(req.body);
     if ((0, validation_1.sendValidationError)(result, res))
         return;
@@ -80,7 +77,7 @@ const updateEmployeeStatus = async (req, res) => {
     try {
         const updatedUser = await prisma.user.update({
             where: { id: id },
-            data: { status: status },
+            data: { status },
             select: { id: true, username: true, role: true, status: true, fullName: true, jobTitle: true }
         });
         await prisma.auditLog.create({
